@@ -461,6 +461,29 @@ pub enum IslaAction {
         contract: String,
         msg: String,
     },
+    /// Migrate a contract to new code (admin only).
+    MigrateContract {
+        contract: String,
+        new_code_id: u64,
+        migrate_msg: String,
+    },
+    /// Pause a deployed contract (admin only).
+    PauseContract { contract: String },
+    /// Unpause a paused contract (admin only).
+    UnpauseContract { contract: String },
+    /// Transfer contract admin to a new address.
+    TransferContractAdmin {
+        contract: String,
+        new_admin: String,
+    },
+    /// Store contract ABI/schema.
+    StoreContractAbi {
+        code_id: u64,
+        instantiate_schema: String,
+        execute_schema: String,
+        query_schema: String,
+        description: String,
+    },
 
     // ── Escrow ──
 
@@ -1028,6 +1051,23 @@ impl IslaAction {
             Self::QueryContract { contract, msg } => {
                 if contract.is_empty() { return Err("contract required".into()); }
                 if msg.is_empty() { return Err("msg required".into()); }
+                Ok(())
+            }
+            Self::MigrateContract { contract, new_code_id, .. } => {
+                if contract.is_empty() { return Err("contract required".into()); }
+                if *new_code_id == 0 { return Err("new_code_id > 0".into()); }
+                Ok(())
+            }
+            Self::PauseContract { contract } | Self::UnpauseContract { contract } => {
+                if contract.is_empty() { return Err("contract required".into()); }
+                Ok(())
+            }
+            Self::TransferContractAdmin { contract, new_admin } => {
+                if contract.is_empty() || new_admin.is_empty() { return Err("contract and new_admin required".into()); }
+                Ok(())
+            }
+            Self::StoreContractAbi { code_id, .. } => {
+                if *code_id == 0 { return Err("code_id > 0".into()); }
                 Ok(())
             }
             // Escrow
@@ -2866,6 +2906,70 @@ impl IslaAction {
                 let query_result_key = format!("isla/cosmwasm/query_result/{}", sender);
                 state.put_raw(query_result_key, msg.as_bytes().to_vec());
                 events.push(IslaEvent::ContractQueried { contract: contract.clone() });
+            }
+
+            Self::MigrateContract { contract, new_code_id, migrate_msg } => {
+                let instance_key = format!("isla/cosmwasm/instance/{}", contract);
+                let instance_bytes = state.get_raw(&instance_key).await?
+                    .ok_or_else(|| anyhow::anyhow!("Contract {} not found", contract))?;
+                let mut instance: crate::cosmwasm::StoredContractInstance = serde_json::from_slice(&instance_bytes)?;
+                if instance.admin.as_deref() != Some(sender) { anyhow::bail!("Only admin can migrate"); }
+                let code_key = format!("isla/cosmwasm/code/{}", new_code_id);
+                if state.get_raw(&code_key).await?.is_none() { anyhow::bail!("Code {} not found", new_code_id); }
+                let prev = instance.code_id;
+                instance.code_id = *new_code_id;
+                state.put_raw(instance_key, serde_json::to_vec(&instance)?);
+                let migration = crate::cosmwasm::ContractMigration {
+                    contract_address: contract.clone(), new_code_id: *new_code_id,
+                    migrate_msg: migrate_msg.clone(), migrated_by: sender.to_string(),
+                    migrated_at_height: height, previous_code_id: prev,
+                };
+                state.put_raw(format!("isla/cosmwasm/migration/{}/{}", contract, height), serde_json::to_vec(&migration)?);
+                events.push(IslaEvent::ContractExecuted { contract: contract.clone(), gas_used: 0 });
+            }
+
+            Self::PauseContract { contract } => {
+                let instance_key = format!("isla/cosmwasm/instance/{}", contract);
+                let instance_bytes = state.get_raw(&instance_key).await?
+                    .ok_or_else(|| anyhow::anyhow!("Contract {} not found", contract))?;
+                let mut instance: crate::cosmwasm::StoredContractInstance = serde_json::from_slice(&instance_bytes)?;
+                if instance.admin.as_deref() != Some(sender) { anyhow::bail!("Only admin can pause"); }
+                instance.active = false;
+                state.put_raw(instance_key, serde_json::to_vec(&instance)?);
+                events.push(IslaEvent::ContractEvent { contract: contract.clone(), event_type: "paused".into() });
+            }
+
+            Self::UnpauseContract { contract } => {
+                let instance_key = format!("isla/cosmwasm/instance/{}", contract);
+                let instance_bytes = state.get_raw(&instance_key).await?
+                    .ok_or_else(|| anyhow::anyhow!("Contract {} not found", contract))?;
+                let mut instance: crate::cosmwasm::StoredContractInstance = serde_json::from_slice(&instance_bytes)?;
+                if instance.admin.as_deref() != Some(sender) { anyhow::bail!("Only admin can unpause"); }
+                instance.active = true;
+                state.put_raw(instance_key, serde_json::to_vec(&instance)?);
+                events.push(IslaEvent::ContractEvent { contract: contract.clone(), event_type: "unpaused".into() });
+            }
+
+            Self::TransferContractAdmin { contract, new_admin } => {
+                let instance_key = format!("isla/cosmwasm/instance/{}", contract);
+                let instance_bytes = state.get_raw(&instance_key).await?
+                    .ok_or_else(|| anyhow::anyhow!("Contract {} not found", contract))?;
+                let mut instance: crate::cosmwasm::StoredContractInstance = serde_json::from_slice(&instance_bytes)?;
+                if instance.admin.as_deref() != Some(sender) { anyhow::bail!("Only current admin can transfer"); }
+                instance.admin = Some(new_admin.clone());
+                state.put_raw(instance_key, serde_json::to_vec(&instance)?);
+                events.push(IslaEvent::ContractEvent { contract: contract.clone(), event_type: "admin_transferred".into() });
+            }
+
+            Self::StoreContractAbi { code_id, instantiate_schema, execute_schema, query_schema, description } => {
+                let abi = crate::cosmwasm::ContractAbi {
+                    code_id: *code_id, instantiate_schema: instantiate_schema.clone(),
+                    execute_schema: execute_schema.clone(), query_schema: query_schema.clone(),
+                    description: description.clone(), version: "1.0".into(),
+                };
+                let key = format!("isla/cosmwasm/abi/{}", code_id);
+                state.put_raw(key, serde_json::to_vec(&abi)?);
+                events.push(IslaEvent::ContractEvent { contract: format!("code:{}", code_id), event_type: "abi_stored".into() });
             }
 
             // ══════════════════════════════════════════════

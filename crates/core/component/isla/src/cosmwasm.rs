@@ -446,6 +446,170 @@ pub fn derive_contract_address(code_id: u64, creator: &str, salt: &[u8]) -> Stri
     format!("isla1contract{}", hex::encode(&hash[..20]))
 }
 
+// ═══════════════════════════════════════════════════════════
+// Contract Lifecycle (Migrate, Admin Transfer, Pause)
+// ═══════════════════════════════════════════════════════════
+
+/// Contract migration request.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContractMigration {
+    pub contract_address: String,
+    pub new_code_id: u64,
+    pub migrate_msg: String,
+    pub migrated_by: String,
+    pub migrated_at_height: u64,
+    pub previous_code_id: u64,
+}
+
+/// Contract ABI/schema — describes the contract's interface.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContractAbi {
+    pub code_id: u64,
+    /// JSON Schema for instantiate message.
+    pub instantiate_schema: String,
+    /// JSON Schema for execute messages.
+    pub execute_schema: String,
+    /// JSON Schema for query messages.
+    pub query_schema: String,
+    /// Human-readable description of the contract.
+    pub description: String,
+    /// Version of the ABI.
+    pub version: String,
+}
+
+/// Gas price estimation for a contract call.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GasEstimate {
+    pub contract_address: String,
+    pub msg_type: String,
+    pub estimated_gas: u64,
+    pub estimated_fee_uisla: u128,
+    pub based_on_samples: u64,
+}
+
+/// Estimate gas for a contract call based on historical data.
+pub fn estimate_gas(
+    historical_gas: &[u64],
+    overhead_pct: u64,
+) -> u64 {
+    if historical_gas.is_empty() {
+        return 500_000; // Default 500K gas
+    }
+    let avg = historical_gas.iter().sum::<u64>() / historical_gas.len() as u64;
+    let max = *historical_gas.iter().max().unwrap_or(&avg);
+    // Use max of (average + overhead%) and (max * 1.1) for safety
+    let estimate_avg = avg + (avg * overhead_pct / 100);
+    let estimate_max = max + (max / 10);
+    estimate_avg.max(estimate_max)
+}
+
+/// Contract event for indexing.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IndexedContractEvent {
+    pub contract_address: String,
+    pub event_type: String,
+    pub attributes: Vec<(String, String)>,
+    pub block_height: u64,
+    pub tx_hash: String,
+    pub timestamp: i64,
+}
+
+// ═══════════════════════════════════════════════════════════
+// Example Contract Templates
+// ═══════════════════════════════════════════════════════════
+
+/// Returns example contract source for common use cases.
+pub fn get_contract_template(template_name: &str) -> Option<&'static str> {
+    match template_name {
+        "erc20" => Some(r#"{
+  "name": "ISLA ERC-20 Token Template",
+  "description": "Fungible token with mint, burn, transfer, approve, transferFrom",
+  "instantiate": { "name": "string", "symbol": "string", "decimals": "u8", "initial_supply": "u128" },
+  "execute": {
+    "transfer": { "to": "string", "amount": "u128" },
+    "approve": { "spender": "string", "amount": "u128" },
+    "transfer_from": { "from": "string", "to": "string", "amount": "u128" },
+    "mint": { "to": "string", "amount": "u128" },
+    "burn": { "amount": "u128" }
+  },
+  "query": {
+    "balance": { "address": "string" },
+    "allowance": { "owner": "string", "spender": "string" },
+    "total_supply": {}
+  }
+}"#),
+        "nft" => Some(r#"{
+  "name": "ISLA NFT Collection Template",
+  "description": "Non-fungible token with mint, transfer, approve, metadata",
+  "instantiate": { "name": "string", "symbol": "string", "max_supply": "u64" },
+  "execute": {
+    "mint": { "token_id": "string", "owner": "string", "metadata_uri": "string" },
+    "transfer": { "token_id": "string", "to": "string" },
+    "approve": { "token_id": "string", "spender": "string" },
+    "burn": { "token_id": "string" }
+  },
+  "query": {
+    "owner_of": { "token_id": "string" },
+    "token_info": { "token_id": "string" },
+    "tokens_of": { "owner": "string" },
+    "total_supply": {}
+  }
+}"#),
+        "escrow" => Some(r#"{
+  "name": "ISLA Escrow Template",
+  "description": "Time-locked escrow with arbiter resolution",
+  "instantiate": { "arbiter": "string", "expiry_seconds": "u64" },
+  "execute": {
+    "deposit": {},
+    "release": { "recipient": "string" },
+    "refund": {},
+    "dispute": { "reason": "string" }
+  },
+  "query": {
+    "status": {},
+    "balance": {},
+    "arbiter": {}
+  }
+}"#),
+        "dao" => Some(r#"{
+  "name": "ISLA DAO Governance Template",
+  "description": "On-chain governance with proposals, voting, and execution",
+  "instantiate": { "token_address": "string", "quorum_pct": "u8", "voting_period_blocks": "u64" },
+  "execute": {
+    "propose": { "title": "string", "description": "string", "actions": "json" },
+    "vote": { "proposal_id": "u64", "vote": "yes|no|abstain" },
+    "execute_proposal": { "proposal_id": "u64" }
+  },
+  "query": {
+    "proposal": { "id": "u64" },
+    "proposals": { "status": "string" },
+    "vote": { "proposal_id": "u64", "voter": "string" }
+  }
+}"#),
+        "staking" => Some(r#"{
+  "name": "ISLA Staking Rewards Template",
+  "description": "Stake tokens to earn rewards over time",
+  "instantiate": { "staking_token": "string", "reward_rate_per_block": "u128" },
+  "execute": {
+    "stake": { "amount": "u128" },
+    "unstake": { "amount": "u128" },
+    "claim_rewards": {}
+  },
+  "query": {
+    "staker_info": { "address": "string" },
+    "total_staked": {},
+    "reward_rate": {}
+  }
+}"#),
+        _ => None,
+    }
+}
+
+/// List available contract templates.
+pub fn list_contract_templates() -> Vec<&'static str> {
+    vec!["erc20", "nft", "escrow", "dao", "staking"]
+}
+
 /// Hex encoding helper (avoids external dep).
 mod hex {
     pub fn encode(bytes: &[u8]) -> String {
@@ -544,6 +708,69 @@ mod tests {
         let result = execute_wasm(b"", b"{}", &mut host);
         assert!(!result.success);
         // Without the cosmwasm feature, it should indicate the runtime is not available
+    }
+
+    #[test]
+    fn gas_estimation() {
+        let history = vec![100_000, 150_000, 120_000, 200_000, 130_000];
+        let estimate = estimate_gas(&history, 20);
+        assert!(estimate > 200_000); // Should be > max
+        assert!(estimate < 500_000); // But not absurd
+    }
+
+    #[test]
+    fn gas_estimation_empty() {
+        assert_eq!(estimate_gas(&[], 20), 500_000); // Default
+    }
+
+    #[test]
+    fn contract_templates_exist() {
+        let templates = list_contract_templates();
+        assert_eq!(templates.len(), 5);
+        assert!(templates.contains(&"erc20"));
+        assert!(templates.contains(&"nft"));
+        assert!(templates.contains(&"escrow"));
+        assert!(templates.contains(&"dao"));
+        assert!(templates.contains(&"staking"));
+    }
+
+    #[test]
+    fn erc20_template_valid_json() {
+        let template = get_contract_template("erc20").unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(template).unwrap();
+        assert!(parsed["execute"]["transfer"].is_object());
+    }
+
+    #[test]
+    fn contract_abi_serialization() {
+        let abi = ContractAbi {
+            code_id: 1, instantiate_schema: "{}".into(), execute_schema: "{}".into(),
+            query_schema: "{}".into(), description: "Test".into(), version: "1.0".into(),
+        };
+        let json = serde_json::to_string(&abi).unwrap();
+        assert!(json.contains("code_id"));
+    }
+
+    #[test]
+    fn contract_migration_serialization() {
+        let migration = ContractMigration {
+            contract_address: "isla1contract123".into(), new_code_id: 2,
+            migrate_msg: "{}".into(), migrated_by: "isla1admin".into(),
+            migrated_at_height: 100, previous_code_id: 1,
+        };
+        let json = serde_json::to_string(&migration).unwrap();
+        assert!(json.contains("new_code_id"));
+    }
+
+    #[test]
+    fn indexed_event_serialization() {
+        let event = IndexedContractEvent {
+            contract_address: "isla1c".into(), event_type: "transfer".into(),
+            attributes: vec![("from".into(), "a".into())],
+            block_height: 100, tx_hash: "abc".into(), timestamp: 1000,
+        };
+        let json = serde_json::to_string(&event).unwrap();
+        assert!(json.contains("transfer"));
     }
 
     #[test]
