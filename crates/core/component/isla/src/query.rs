@@ -444,6 +444,40 @@ pub async fn handle_query<S: StateRead>(
             read_json(state, &key, path).await
         }
 
+        // ── Islamic Finance ──
+        "sukuk" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/sukuk/{id}".into() }); }
+            read_json(state, &crate::state_key::sukuk(parts[2]), path).await
+        }
+        "mudarabah" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/mudarabah/{id}".into() }); }
+            read_json(state, &crate::state_key::mudarabah(parts[2]), path).await
+        }
+        "murabaha" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/murabaha/{id}".into() }); }
+            read_json(state, &crate::state_key::murabaha(parts[2]), path).await
+        }
+        "ijara" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/ijara/{id}".into() }); }
+            read_json(state, &crate::state_key::ijara(parts[2]), path).await
+        }
+        "takaful" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/takaful/{id}".into() }); }
+            read_json(state, &crate::state_key::takaful(parts[2]), path).await
+        }
+        "zakat" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/zakat/{address}".into() }); }
+            read_json(state, &crate::state_key::zakat(parts[2]), path).await
+        }
+        "islamic_offering" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/islamic_offering/{id}".into() }); }
+            read_json(state, &crate::state_key::islamic_offering(parts[2]), path).await
+        }
+        "sharia" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/sharia/{asset_id}".into() }); }
+            read_json(state, &crate::state_key::sharia_screening(parts[2]), path).await
+        }
+
         "commodity_index" => {
             if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/commodity_index/{id}".into() }); }
             let key = crate::state_key::commodity_index(parts[2]);

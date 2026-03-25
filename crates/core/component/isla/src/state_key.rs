@@ -218,6 +218,25 @@ pub fn commodity_index(id: &str) -> String {
     format!("isla/commodity_index/{}", id)
 }
 
+// ── Islamic Finance ──
+
+/// Sukuk: isla/sukuk/{id}
+pub fn sukuk(id: &str) -> String { format!("isla/sukuk/{}", id) }
+/// Mudarabah: isla/mudarabah/{id}
+pub fn mudarabah(id: &str) -> String { format!("isla/mudarabah/{}", id) }
+/// Murabaha: isla/murabaha/{id}
+pub fn murabaha(id: &str) -> String { format!("isla/murabaha/{}", id) }
+/// Ijara: isla/ijara/{id}
+pub fn ijara(id: &str) -> String { format!("isla/ijara/{}", id) }
+/// Takaful pool: isla/takaful/{id}
+pub fn takaful(id: &str) -> String { format!("isla/takaful/{}", id) }
+/// Zakat record: isla/zakat/{address}
+pub fn zakat(address: &str) -> String { format!("isla/zakat/{}", address) }
+/// Islamic offering: isla/islamic_offering/{id}
+pub fn islamic_offering(id: &str) -> String { format!("isla/islamic_offering/{}", id) }
+/// Sharia screening: isla/sharia/{asset_id}
+pub fn sharia_screening(asset_id: &str) -> String { format!("isla/sharia/{}", asset_id) }
+
 // ── Escrow ──
 
 /// Escrow: isla/escrow/{id}

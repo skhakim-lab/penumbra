@@ -1300,6 +1300,291 @@ pub struct StoredCommodityIndex {
     pub last_rebalance_height: u64,
 }
 
+// ═══════════════════════════════════════════════════════════
+// Islamic Finance (Sharia-Compliant Structures)
+// ═══════════════════════════════════════════════════════════
+
+/// Sharia compliance status for an asset or contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShariaStatus {
+    /// Approved by Sharia Supervisory Board.
+    Approved,
+    /// Pending SSB review.
+    PendingReview,
+    /// Rejected — contains haram elements.
+    Rejected,
+    /// Conditional — approved with specific conditions.
+    Conditional,
+}
+
+/// Sharia screening result for an asset.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShariaScreening {
+    pub asset_id: String,
+    pub screened_at: i64,
+    pub screened_by: String,
+    pub status: ShariaStatus,
+    /// Haram sectors detected (alcohol, pork, tobacco, weapons, gambling, adult).
+    pub haram_sectors: Vec<String>,
+    /// Debt-to-asset ratio (must be <33% for most scholars).
+    pub debt_ratio_pct: f64,
+    /// Interest income ratio (must be <5% for most scholars).
+    pub interest_income_pct: f64,
+    /// Sharia board fatwa reference.
+    pub fatwa_reference: String,
+    /// Conditions for approval (if conditional).
+    pub conditions: Vec<String>,
+}
+
+/// Islamic contract type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IslamicContractType {
+    /// Mudarabah — profit-sharing partnership (investor + manager).
+    Mudarabah,
+    /// Musharakah — joint venture (all parties contribute capital).
+    Musharakah,
+    /// Murabaha — cost-plus financing (seller discloses cost + markup).
+    Murabaha,
+    /// Ijara — lease-to-own (lessor retains ownership during lease).
+    Ijara,
+    /// Sukuk — Islamic bond (certificate of ownership in underlying asset).
+    Sukuk,
+    /// Wakala — agency agreement (agent acts on behalf of principal).
+    Wakala,
+    /// Salam — forward sale (payment now, delivery later — for commodities).
+    Salam,
+    /// Istisna — manufacturing contract (payment for goods to be manufactured).
+    Istisna,
+}
+
+/// Sukuk (Islamic Bond) — asset-backed certificate.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredSukuk {
+    pub id: String,
+    pub name: String,
+    /// Sukuk structure type.
+    pub sukuk_type: SukukType,
+    /// Underlying asset ID.
+    pub underlying_asset_id: String,
+    /// Token denomination.
+    pub token_denom: String,
+    /// Total certificates issued.
+    pub total_supply: u128,
+    /// Face value per certificate (micro-USD).
+    pub face_value: u128,
+    /// Profit rate (NOT interest — this is profit-sharing ratio in bps).
+    pub profit_rate_bps: u32,
+    /// Maturity date (unix timestamp).
+    pub maturity_timestamp: i64,
+    /// Issuer (SPV or originator).
+    pub issuer: String,
+    /// Sharia board approval status.
+    pub sharia_status: ShariaStatus,
+    /// Sharia board fatwa reference.
+    pub fatwa_reference: String,
+    /// Total profit distributed.
+    pub total_profit_distributed: u128,
+    pub created_at_height: u64,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SukukType {
+    /// Ijara Sukuk — based on lease income.
+    Ijara,
+    /// Musharakah Sukuk — based on joint venture profits.
+    Musharakah,
+    /// Mudarabah Sukuk — based on profit-sharing.
+    Mudarabah,
+    /// Murabaha Sukuk — based on cost-plus sale.
+    Murabaha,
+    /// Wakala Sukuk — based on agency investment.
+    Wakala,
+    /// Salam Sukuk — based on forward commodity sale.
+    Salam,
+}
+
+/// Mudarabah (profit-sharing) contract.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredMudarabah {
+    pub id: String,
+    /// Rab al-Mal (capital provider).
+    pub investor: String,
+    /// Mudarib (fund manager).
+    pub manager: String,
+    /// Capital invested (micro-units).
+    pub capital: u128,
+    pub capital_denom: String,
+    /// Profit-sharing ratio for investor (bps out of 10000).
+    pub investor_profit_share_bps: u32,
+    /// Profit-sharing ratio for manager (bps out of 10000).
+    pub manager_profit_share_bps: u32,
+    /// Total profit generated.
+    pub total_profit: u128,
+    /// Total distributed to investor.
+    pub investor_received: u128,
+    /// Total distributed to manager.
+    pub manager_received: u128,
+    /// Contract status.
+    pub status: String,
+    /// Sharia approval.
+    pub sharia_status: ShariaStatus,
+    pub created_at_height: u64,
+}
+
+/// Murabaha (cost-plus financing) contract.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredMurabaha {
+    pub id: String,
+    /// Buyer.
+    pub buyer: String,
+    /// Seller (financier who purchases the asset first).
+    pub seller: String,
+    /// Asset being financed.
+    pub asset_description: String,
+    /// Cost price (disclosed to buyer — transparency required).
+    pub cost_price: u128,
+    /// Markup (agreed profit for seller).
+    pub markup: u128,
+    /// Total price (cost + markup).
+    pub total_price: u128,
+    pub denom: String,
+    /// Installment count.
+    pub installments: u32,
+    /// Amount paid so far.
+    pub amount_paid: u128,
+    /// Installments paid.
+    pub installments_paid: u32,
+    pub sharia_status: ShariaStatus,
+    pub created_at_height: u64,
+}
+
+/// Ijara (lease-to-own) contract.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredIjara {
+    pub id: String,
+    /// Lessor (asset owner).
+    pub lessor: String,
+    /// Lessee (tenant).
+    pub lessee: String,
+    /// Leased asset ID.
+    pub asset_id: String,
+    /// Monthly rental amount.
+    pub rental_amount: u128,
+    pub denom: String,
+    /// Lease duration in months.
+    pub duration_months: u32,
+    /// Months paid.
+    pub months_paid: u32,
+    /// Whether ownership transfers at end of lease.
+    pub transfer_ownership: bool,
+    /// Purchase price at end (if transfer_ownership).
+    pub residual_value: u128,
+    pub sharia_status: ShariaStatus,
+    pub created_at_height: u64,
+}
+
+/// Takaful (Islamic insurance) pool.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredTakaful {
+    pub id: String,
+    pub name: String,
+    /// Pool balance (contributions from participants).
+    pub pool_balance: u128,
+    pub denom: String,
+    /// Number of participants.
+    pub participant_count: u64,
+    /// Total contributions received.
+    pub total_contributions: u128,
+    /// Total claims paid.
+    pub total_claims_paid: u128,
+    /// Surplus distribution ratio to participants (bps).
+    pub surplus_distribution_bps: u32,
+    /// Wakala fee for operator (bps).
+    pub operator_fee_bps: u32,
+    pub sharia_status: ShariaStatus,
+    pub created_at_height: u64,
+}
+
+/// Zakat calculation record.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredZakatRecord {
+    pub address: String,
+    /// Nisab threshold (minimum wealth for zakat obligation, micro-USD).
+    pub nisab_threshold: u128,
+    /// Total eligible wealth (above nisab).
+    pub eligible_wealth: u128,
+    /// Zakat rate (usually 2.5% = 250 bps).
+    pub zakat_rate_bps: u32,
+    /// Zakat due (eligible_wealth × rate).
+    pub zakat_due: u128,
+    /// Zakat paid so far.
+    pub zakat_paid: u128,
+    /// Calculation date.
+    pub calculated_at: i64,
+    /// Hawl (one lunar year) start date.
+    pub hawl_start: i64,
+}
+
+/// Islamic Coin Offering (ICO) / Islamic Token Offering (ITO).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredIslamicOffering {
+    pub id: String,
+    pub name: String,
+    /// Underlying contract type.
+    pub contract_type: IslamicContractType,
+    /// Token being offered.
+    pub token_id: String,
+    /// Price per token.
+    pub price_per_token: u128,
+    pub payment_denom: String,
+    /// Hard cap.
+    pub hard_cap: u128,
+    /// Soft cap.
+    pub soft_cap: u128,
+    /// Tokens sold.
+    pub tokens_sold: u128,
+    /// Sharia board approval.
+    pub sharia_status: ShariaStatus,
+    pub fatwa_reference: String,
+    /// Zakat auto-deduction enabled.
+    pub zakat_enabled: bool,
+    /// Zakat rate (bps).
+    pub zakat_rate_bps: u32,
+    /// Underlying asset ID (must exist — no unbacked tokens).
+    pub underlying_asset_id: String,
+    /// Whitepaper/prospectus hash.
+    pub prospectus_hash: String,
+    pub start_time: i64,
+    pub end_time: i64,
+    pub status: String,
+}
+
+/// Haram sector screening list.
+pub const HARAM_SECTORS: &[&str] = &[
+    "alcohol", "pork", "tobacco", "gambling", "adult_entertainment",
+    "conventional_banking_interest", "weapons_mass_destruction",
+    "speculative_derivatives",
+];
+
+/// Check if an asset description contains haram elements.
+pub fn screen_for_haram(description: &str) -> Vec<String> {
+    let lower = description.to_lowercase();
+    HARAM_SECTORS.iter()
+        .filter(|&&sector| lower.contains(sector) || lower.contains(&sector.replace('_', " ")))
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// Calculate zakat due on wealth.
+pub fn calculate_zakat(total_wealth_micro: u128, nisab_micro: u128, rate_bps: u32) -> u128 {
+    if total_wealth_micro < nisab_micro { return 0; }
+    total_wealth_micro * rate_bps as u128 / 10000
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1363,5 +1648,70 @@ mod tests {
         let genesis = IslaGenesisContent::default();
         assert!(!genesis.token_classes.is_empty());
         assert!(genesis.token_classes[0].id == "uisla");
+    }
+
+    // ── Islamic Finance Tests ──
+
+    #[test]
+    fn zakat_calculation() {
+        // Nisab ~ $5,000 (gold equivalent)
+        let nisab = 5_000_000_000u128; // $5K in micro
+        let wealth = 100_000_000_000u128; // $100K in micro
+        let zakat = calculate_zakat(wealth, nisab, 250); // 2.5%
+        assert_eq!(zakat, 2_500_000_000); // $2,500
+    }
+
+    #[test]
+    fn zakat_below_nisab() {
+        let nisab = 5_000_000_000u128;
+        let wealth = 3_000_000_000u128; // Below nisab
+        assert_eq!(calculate_zakat(wealth, nisab, 250), 0);
+    }
+
+    #[test]
+    fn haram_screening_detects_alcohol() {
+        let result = screen_for_haram("This fund invests in alcohol production and distribution");
+        assert!(result.contains(&"alcohol".to_string()));
+    }
+
+    #[test]
+    fn haram_screening_clean() {
+        let result = screen_for_haram("Real estate investment in residential properties");
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn haram_screening_multiple() {
+        let result = screen_for_haram("Casino and gambling with tobacco products");
+        assert!(result.contains(&"gambling".to_string()));
+        assert!(result.contains(&"tobacco".to_string()));
+    }
+
+    #[test]
+    fn sukuk_type_serialization() {
+        let st = SukukType::Ijara;
+        let json = serde_json::to_string(&st).unwrap();
+        assert!(json.contains("ijara"));
+    }
+
+    #[test]
+    fn islamic_contract_type_serialization() {
+        let ct = IslamicContractType::Mudarabah;
+        let json = serde_json::to_string(&ct).unwrap();
+        assert!(json.contains("mudarabah"));
+    }
+
+    #[test]
+    fn sharia_status_serialization() {
+        let ss = ShariaStatus::Approved;
+        let json = serde_json::to_string(&ss).unwrap();
+        assert!(json.contains("approved"));
+    }
+
+    #[test]
+    fn commodity_class_serialization() {
+        let cc = CommodityClass::PreciousMetal;
+        let json = serde_json::to_string(&cc).unwrap();
+        assert!(json.contains("precious_metal"));
     }
 }
