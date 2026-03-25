@@ -328,7 +328,64 @@ impl Component for IslaComponent {
             state.put_raw(key, bytes);
         }
 
-        tracing::info!("ISLA Financial Cloud: genesis initialization complete");
+        // Initialize insurance pool
+        let insurance_pool = crate::types::StoredInsurancePool {
+            balance: 0,
+            total_claims_paid: 0,
+            total_claims_filed: 0,
+            total_claims_approved: 0,
+            contribution_rate_bps: genesis.insurance_contribution_bps,
+        };
+        state.put_raw(
+            crate::state_key::insurance_pool().to_string(),
+            serde_json::to_vec(&insurance_pool).expect("insurance pool serialization"),
+        );
+
+        // Initialize staking pool
+        let staking_pool = crate::types::StoredStakingPool {
+            total_staked: 0,
+            total_validators: 0,
+            reward_rate_per_block: genesis.staking_reward_per_block,
+            last_distribution_height: 0,
+        };
+        state.put_raw(
+            crate::state_key::staking_pool().to_string(),
+            serde_json::to_vec(&staking_pool).expect("staking pool serialization"),
+        );
+
+        // Initialize marketplace stats
+        let marketplace_stats = crate::types::StoredMarketplaceStats::default();
+        state.put_raw(
+            crate::state_key::marketplace_stats().to_string(),
+            serde_json::to_vec(&marketplace_stats).expect("marketplace stats serialization"),
+        );
+
+        // Initialize fee pool
+        let fee_pool = crate::types::StoredFeePool::default();
+        state.put_raw(
+            crate::state_key::fee_pool(&genesis.params.fee_denom).to_string(),
+            serde_json::to_vec(&fee_pool).expect("fee pool serialization"),
+        );
+
+        // Initialize SDN metadata
+        let sdn_meta = crate::types::StoredSdnMetadata::default();
+        state.put_raw(
+            crate::state_key::sdn_metadata().to_string(),
+            serde_json::to_vec(&sdn_meta).expect("sdn metadata serialization"),
+        );
+
+        // Store chain version (for upgrade detection)
+        state.put_raw(
+            "isla/chain_version".to_string(),
+            serde_json::to_vec(&genesis.chain_version).expect("version serialization"),
+        );
+
+        tracing::info!(
+            insurance_bps = genesis.insurance_contribution_bps,
+            staking_reward = genesis.staking_reward_per_block,
+            chain_version = genesis.chain_version,
+            "ISLA Financial Cloud: genesis initialization complete"
+        );
     }
 
     #[instrument(name = "isla", skip(state, begin_block))]
@@ -339,9 +396,36 @@ impl Component for IslaComponent {
         let height = begin_block.header.height.value();
         let state_ref = Arc::get_mut(state).expect("unique ref in begin_block");
 
-        // Store current block height for use in actions
+        // Store current block height and timestamp for use in actions
         let height_bytes = serde_json::to_vec(&height).expect("u64 serialization");
         state_ref.put_raw("isla/block/current_height".to_string(), height_bytes);
+
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        state_ref.put_raw(
+            "isla/block/current_timestamp".to_string(),
+            serde_json::to_vec(&timestamp).expect("timestamp serialization"),
+        );
+
+        // Chain upgrade detection
+        const CURRENT_VERSION: u32 = 1;
+        if let Ok(Some(version_bytes)) = state_ref.get_raw("isla/chain_version").await {
+            if let Ok(stored_version) = serde_json::from_slice::<u32>(&version_bytes) {
+                if stored_version < CURRENT_VERSION {
+                    tracing::info!(
+                        from = stored_version, to = CURRENT_VERSION,
+                        "ISLA chain upgrade detected — running migrations"
+                    );
+                    // Run version-specific migrations here
+                    state_ref.put_raw(
+                        "isla/chain_version".to_string(),
+                        serde_json::to_vec(&CURRENT_VERSION).expect("version"),
+                    );
+                }
+            }
+        }
     }
 
     #[instrument(name = "isla", skip(state, end_block))]

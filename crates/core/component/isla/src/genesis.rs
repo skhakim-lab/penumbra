@@ -22,6 +22,12 @@ pub struct IslaGenesis {
     pub markets: Vec<GenesisMarket>,
     /// OFAC/sanctions initial entries.
     pub sanctions_list: Vec<String>,
+    /// Insurance pool initial contribution rate (basis points of tx fees).
+    pub insurance_contribution_bps: u32,
+    /// Staking reward rate per block.
+    pub staking_reward_per_block: u128,
+    /// Chain version (for upgrade detection).
+    pub chain_version: u32,
 }
 
 impl Default for IslaGenesis {
@@ -95,10 +101,10 @@ impl Default for IslaGenesis {
                     taker_fee_bps: 25,          // 0.25%
                 },
             ],
-            sanctions_list: vec![
-                // OFAC SDN entries would go here
-                // In production: loaded from treasury.gov SDN list
-            ],
+            sanctions_list: vec![],
+            insurance_contribution_bps: 500, // 5% of tx fees go to insurance pool
+            staking_reward_per_block: 1_000_000, // 1 ISLA per block
+            chain_version: 1,
         }
     }
 }
