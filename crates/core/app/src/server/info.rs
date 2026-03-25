@@ -596,6 +596,24 @@ impl Info {
                 })
             }
 
+            // ISLA Financial Cloud queries
+            path if path.starts_with("isla/") => {
+                let (snapshot, height) = self
+                    .get_snapshot_for_height(u64::from(query.height))
+                    .await?;
+
+                let result = penumbra_sdk_isla::query::handle_query(&snapshot, path).await?;
+                let data = serde_json::to_vec(&result).unwrap_or_default();
+
+                Ok(response::Query {
+                    code: tendermint::abci::Code::Ok,
+                    key: query.data.clone().into(),
+                    value: data.into(),
+                    height: height.try_into().unwrap_or_default(),
+                    ..Default::default()
+                })
+            }
+
             _ => Err(anyhow::anyhow!(
                 "requested unrecognized path in ABCI query: {}",
                 query.path

@@ -10,6 +10,7 @@ use ibc_types::core::connection::ChainId;
 use jmt::RootHash;
 use penumbra_sdk_auction::component::{Auction, StateReadExt as _, StateWriteExt as _};
 use penumbra_sdk_community_pool::component::{CommunityPool, StateWriteExt as _};
+use penumbra_sdk_isla::component::IslaComponent;
 use penumbra_sdk_community_pool::StateReadExt as _;
 use penumbra_sdk_compact_block::component::CompactBlockManager;
 use penumbra_sdk_dex::component::StateReadExt as _;
@@ -135,6 +136,8 @@ impl App {
                 )
                 .await;
                 Ibc::init_chain(&mut state_tx, Some(&genesis.ibc_content)).await;
+                // ISLA: Dex/Auction/CommunityPool replaced by ISLA Exchange/Offerings/Governance
+                // Keeping init_chain calls as no-ops to satisfy Funding/Governance dependencies
                 Auction::init_chain(&mut state_tx, Some(&genesis.auction_content)).await;
                 Dex::init_chain(&mut state_tx, Some(&genesis.dex_content)).await;
                 CommunityPool::init_chain(&mut state_tx, Some(&genesis.community_pool_content))
@@ -142,6 +145,12 @@ impl App {
                 Governance::init_chain(&mut state_tx, Some(&genesis.governance_content)).await;
                 FeeComponent::init_chain(&mut state_tx, Some(&genesis.fee_content)).await;
                 Funding::init_chain(&mut state_tx, Some(&genesis.funding_content)).await;
+
+                // ISLA Financial Cloud components
+                IslaComponent::init_chain(
+                    &mut state_tx,
+                    Some(&penumbra_sdk_isla::genesis::IslaGenesis::default()),
+                ).await;
 
                 state_tx
                     .finish_block()
@@ -158,6 +167,7 @@ impl App {
                 CommunityPool::init_chain(&mut state_tx, None).await;
                 FeeComponent::init_chain(&mut state_tx, None).await;
                 Funding::init_chain(&mut state_tx, None).await;
+                IslaComponent::init_chain(&mut state_tx, None).await;
             }
         };
 
@@ -348,13 +358,15 @@ impl App {
             begin_block,
         )
         .await;
-        Auction::begin_block(&mut arc_state_tx, begin_block).await;
-        Dex::begin_block(&mut arc_state_tx, begin_block).await;
-        CommunityPool::begin_block(&mut arc_state_tx, begin_block).await;
+        // ISLA: Dex/Auction/CommunityPool begin_block disabled (replaced by ISLA modules)
+        // Auction::begin_block(&mut arc_state_tx, begin_block).await;
+        // Dex::begin_block(&mut arc_state_tx, begin_block).await;
+        // CommunityPool::begin_block(&mut arc_state_tx, begin_block).await;
         Governance::begin_block(&mut arc_state_tx, begin_block).await;
         Staking::begin_block(&mut arc_state_tx, begin_block).await;
         FeeComponent::begin_block(&mut arc_state_tx, begin_block).await;
         Funding::begin_block(&mut arc_state_tx, begin_block).await;
+        IslaComponent::begin_block(&mut arc_state_tx, begin_block).await;
 
         let state_tx = Arc::try_unwrap(arc_state_tx)
             .expect("components did not retain copies of shared state");
@@ -391,11 +403,64 @@ impl App {
     }
 
     /// Wrapper function for [`Self::deliver_tx`]  that decodes from bytes.
+    ///
+    /// ISLA extension: if the raw bytes start with the ISLA magic prefix,
+    /// route to the ISLA transaction handler instead of the Penumbra pipeline.
     pub async fn deliver_tx_bytes(&mut self, tx_bytes: &[u8]) -> Result<Vec<abci::Event>> {
+        // Check if this is an ISLA transaction
+        if penumbra_sdk_isla::is_isla_tx(tx_bytes) {
+            return self.deliver_isla_tx(tx_bytes).await
+                .context("failed to deliver ISLA transaction");
+        }
+
         let tx = Arc::new(Transaction::decode(tx_bytes).context("decoding transaction")?);
         self.deliver_tx(tx)
             .await
             .context("failed to deliver transaction")
+    }
+
+    /// Process an ISLA-specific transaction.
+    async fn deliver_isla_tx(&mut self, tx_bytes: &[u8]) -> Result<Vec<abci::Event>> {
+        let isla_tx = penumbra_sdk_isla::decode_isla_tx(tx_bytes)
+            .context("decoding ISLA transaction")?;
+
+        tracing::info!(
+            sender = %isla_tx.sender,
+            actions = isla_tx.actions.len(),
+            nonce = isla_tx.nonce,
+            "processing ISLA transaction"
+        );
+
+        let mut state_tx = self
+            .state
+            .try_begin_transaction()
+            .expect("state Arc should be present and unique");
+
+        let events = penumbra_sdk_isla::execute_isla_tx(&mut state_tx, &isla_tx)
+            .await
+            .context("executing ISLA transaction")?;
+
+        // Convert ISLA events to ABCI events
+        let abci_events: Vec<abci::Event> = events.iter().map(|e| {
+            let json = serde_json::to_string(e).unwrap_or_default();
+            Event::new(
+                "isla_action",
+                [("data", json)],
+            )
+        }).collect();
+
+        // Commit the state changes
+        let (_, cache_events) = state_tx.apply();
+        let mut all_events = cache_events;
+        all_events.extend(abci_events);
+
+        tracing::info!(
+            sender = %isla_tx.sender,
+            events = all_events.len(),
+            "ISLA transaction committed"
+        );
+
+        Ok(all_events)
     }
 
     pub async fn deliver_tx(&mut self, tx: Arc<Transaction>) -> Result<Vec<abci::Event>> {
@@ -479,13 +544,15 @@ impl App {
         ShieldedPool::end_block(&mut arc_state_tx, end_block).await;
         Distributions::end_block(&mut arc_state_tx, end_block).await;
         Ibc::end_block(&mut arc_state_tx, end_block).await;
-        Auction::end_block(&mut arc_state_tx, end_block).await;
-        Dex::end_block(&mut arc_state_tx, end_block).await;
-        CommunityPool::end_block(&mut arc_state_tx, end_block).await;
+        // ISLA: Dex/Auction/CommunityPool end_block disabled (replaced by ISLA modules)
+        // Auction::end_block(&mut arc_state_tx, end_block).await;
+        // Dex::end_block(&mut arc_state_tx, end_block).await;
+        // CommunityPool::end_block(&mut arc_state_tx, end_block).await;
         Governance::end_block(&mut arc_state_tx, end_block).await;
         Staking::end_block(&mut arc_state_tx, end_block).await;
         FeeComponent::end_block(&mut arc_state_tx, end_block).await;
         Funding::end_block(&mut arc_state_tx, end_block).await;
+        IslaComponent::end_block(&mut arc_state_tx, end_block).await;
         let mut state_tx = Arc::try_unwrap(arc_state_tx)
             .expect("components did not retain copies of shared state");
         tracing::debug!("finished app components' `end_block` hooks");
@@ -528,15 +595,10 @@ impl App {
             Ibc::end_epoch(&mut arc_state_tx)
                 .await
                 .expect("able to call end_epoch on IBC component");
-            Auction::end_epoch(&mut arc_state_tx)
-                .await
-                .expect("able to call end_epoch on auction component");
-            Dex::end_epoch(&mut arc_state_tx)
-                .await
-                .expect("able to call end_epoch on dex component");
-            CommunityPool::end_epoch(&mut arc_state_tx)
-                .await
-                .expect("able to call end_epoch on Community Pool component");
+            // ISLA: Dex/Auction/CommunityPool end_epoch disabled
+            // Auction::end_epoch(&mut arc_state_tx).await.expect("auction end_epoch");
+            // Dex::end_epoch(&mut arc_state_tx).await.expect("dex end_epoch");
+            // CommunityPool::end_epoch(&mut arc_state_tx).await.expect("community pool end_epoch");
             Governance::end_epoch(&mut arc_state_tx)
                 .await
                 .expect("able to call end_epoch on Governance component");

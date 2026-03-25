@@ -26,6 +26,7 @@ members = [
   "crates/core/component/funding",
   "crates/core/component/governance",
   "crates/core/component/ibc",
+  "crates/core/component/isla",
   "crates/core/component/sct",
   "crates/core/component/shielded-pool",
   "crates/core/component/stake",
@@ -170,6 +171,7 @@ penumbra-sdk-distributions           = { default-features = false, version = "2.
 penumbra-sdk-fee                     = { default-features = false, version = "2.1.1", path = "crates/core/component/fee" }
 penumbra-sdk-funding                 = { default-features = false, version = "2.1.1", path = "crates/core/component/funding" }
 penumbra-sdk-governance              = { default-features = false, version = "2.1.1", path = "crates/core/component/governance" }
+penumbra-sdk-isla                    = { default-features = false, version = "2.1.1", path = "crates/core/component/isla" }
 penumbra-sdk-ibc                     = { default-features = false, version = "2.1.1", path = "crates/core/component/ibc" }
 penumbra-sdk-keys                    = { default-features = false, version = "2.1.1", path = "crates/core/keys" }
 penumbra-sdk-mock-client             = { version = "2.1.1", path = "crates/test/mock-client" }
