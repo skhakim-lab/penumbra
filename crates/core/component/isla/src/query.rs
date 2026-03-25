@@ -426,6 +426,30 @@ pub async fn handle_query<S: StateRead>(
             read_json(state, &key, path).await
         }
 
+        "commodity" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/commodity/{id}".into() }); }
+            let key = crate::state_key::commodity(parts[2]);
+            read_json(state, &key, path).await
+        }
+
+        "future" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/future/{id}".into() }); }
+            let key = crate::state_key::commodity_future(parts[2]);
+            read_json(state, &key, path).await
+        }
+
+        "commodity_price" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/commodity_price/{id}".into() }); }
+            let key = crate::state_key::commodity_price(parts[2]);
+            read_json(state, &key, path).await
+        }
+
+        "commodity_index" => {
+            if parts.len() < 3 { return Ok(QueryResult::Error { message: "usage: isla/commodity_index/{id}".into() }); }
+            let key = crate::state_key::commodity_index(parts[2]);
+            read_json(state, &key, path).await
+        }
+
         _ => Ok(QueryResult::NotFound { path: path.to_string() }),
     }
 }

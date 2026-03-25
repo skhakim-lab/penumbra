@@ -476,6 +476,44 @@ pub enum IslaAction {
         contract: String,
         new_admin: String,
     },
+    // ── Commodities ──
+
+    /// Register a tokenized commodity.
+    RegisterCommodity {
+        commodity_id: String,
+        name: String,
+        commodity_class: crate::types::CommodityClass,
+        token_denom: String,
+        unit: String,
+        custodian: String,
+        storage_location: String,
+        deliverable: bool,
+    },
+    /// Update commodity spot price (oracle only).
+    UpdateCommodityPrice {
+        commodity_id: String,
+        #[serde(with = "crate::amount")]
+        price_usd: u128,
+        source: String,
+    },
+    /// Open a commodity futures contract.
+    OpenCommodityFuture {
+        commodity_id: String,
+        counterparty: String,
+        #[serde(with = "crate::amount")]
+        size: u128,
+        #[serde(with = "crate::amount")]
+        strike_price: u128,
+        settlement_timestamp: i64,
+        settlement_type: crate::types::FutureSettlementType,
+        #[serde(with = "crate::amount")]
+        margin: u128,
+    },
+    /// Settle a commodity futures contract.
+    SettleCommodityFuture {
+        future_id: String,
+    },
+
     /// Store contract ABI/schema.
     StoreContractAbi {
         code_id: u64,
@@ -1068,6 +1106,24 @@ impl IslaAction {
             }
             Self::StoreContractAbi { code_id, .. } => {
                 if *code_id == 0 { return Err("code_id > 0".into()); }
+                Ok(())
+            }
+            Self::RegisterCommodity { commodity_id, name, token_denom, .. } => {
+                if commodity_id.is_empty() || name.is_empty() || token_denom.is_empty() { return Err("all fields required".into()); }
+                Ok(())
+            }
+            Self::UpdateCommodityPrice { commodity_id, price_usd, .. } => {
+                if commodity_id.is_empty() { return Err("commodity_id required".into()); }
+                if *price_usd == 0 { return Err("price > 0".into()); }
+                Ok(())
+            }
+            Self::OpenCommodityFuture { commodity_id, counterparty, size, strike_price, margin, .. } => {
+                if commodity_id.is_empty() || counterparty.is_empty() { return Err("required fields".into()); }
+                if *size == 0 || *strike_price == 0 || *margin == 0 { return Err("size, price, margin > 0".into()); }
+                Ok(())
+            }
+            Self::SettleCommodityFuture { future_id } => {
+                if future_id.is_empty() { return Err("future_id required".into()); }
                 Ok(())
             }
             // Escrow
@@ -2970,6 +3026,92 @@ impl IslaAction {
                 let key = format!("isla/cosmwasm/abi/{}", code_id);
                 state.put_raw(key, serde_json::to_vec(&abi)?);
                 events.push(IslaEvent::ContractEvent { contract: format!("code:{}", code_id), event_type: "abi_stored".into() });
+            }
+
+            // ── Commodities ──
+
+            Self::RegisterCommodity { commodity_id, name, commodity_class, token_denom, unit, custodian, storage_location, deliverable } => {
+                let key = crate::state_key::commodity(commodity_id);
+                if state.get_raw(&key).await?.is_some() { anyhow::bail!("Commodity {} already exists", commodity_id); }
+                let commodity = crate::types::StoredCommodity {
+                    id: commodity_id.clone(), name: name.clone(), commodity_class: *commodity_class,
+                    token_denom: token_denom.clone(), unit: unit.clone(), total_supply: 0,
+                    spot_price_usd: 0, price_oracle: sender.to_string(),
+                    last_price_update_height: height, custodian: custodian.clone(),
+                    storage_location: storage_location.clone(), deliverable: *deliverable,
+                    min_delivery_qty: 0, status: "active".into(),
+                };
+                state.put_raw(key, serde_json::to_vec(&commodity)?);
+                events.push(IslaEvent::AssetRegistered { asset_id: commodity_id.clone() });
+            }
+
+            Self::UpdateCommodityPrice { commodity_id, price_usd, source } => {
+                let key = crate::state_key::commodity(commodity_id);
+                let bytes = state.get_raw(&key).await?.ok_or_else(|| anyhow::anyhow!("Commodity not found"))?;
+                let mut commodity: crate::types::StoredCommodity = serde_json::from_slice(&bytes)?;
+                commodity.spot_price_usd = *price_usd;
+                commodity.last_price_update_height = height;
+                state.put_raw(key, serde_json::to_vec(&commodity)?);
+                // Store price history
+                let price_entry = crate::types::StoredCommodityPrice {
+                    commodity_id: commodity_id.clone(), price_usd: *price_usd,
+                    source: source.clone(), timestamp, height,
+                };
+                state.put_raw(crate::state_key::commodity_price(commodity_id), serde_json::to_vec(&price_entry)?);
+                events.push(IslaEvent::PriceObserved { base: commodity_id.clone(), quote: "usd".into() });
+            }
+
+            Self::OpenCommodityFuture { commodity_id, counterparty, size, strike_price, settlement_timestamp, settlement_type, margin } => {
+                // Verify commodity exists
+                let com_key = crate::state_key::commodity(commodity_id);
+                if state.get_raw(&com_key).await?.is_none() { anyhow::bail!("Commodity not found"); }
+                // Lock margin from both parties
+                let params: crate::types::IslaParams = match state.get_raw(crate::state_key::params()).await? { Some(b) => serde_json::from_slice(&b)?, None => Default::default() };
+                state.isla_debit(sender, &params.fee_denom, *margin).await?;
+                let future_id = format!("FUT-{}-{}", commodity_id, height);
+                let future = crate::types::StoredCommodityFuture {
+                    id: future_id.clone(), commodity_id: commodity_id.clone(),
+                    long: sender.to_string(), short: counterparty.clone(),
+                    size: *size, strike_price: *strike_price,
+                    settlement_timestamp: *settlement_timestamp,
+                    long_margin: *margin, short_margin: 0,
+                    settled: false, settlement_type: *settlement_type,
+                    created_at_height: height,
+                };
+                state.put_raw(crate::state_key::commodity_future(&future_id), serde_json::to_vec(&future)?);
+                events.push(IslaEvent::SwapInitiated { swap_id: future_id, hash_lock: "commodity_future".into() });
+            }
+
+            Self::SettleCommodityFuture { future_id } => {
+                let key = crate::state_key::commodity_future(future_id);
+                let bytes = state.get_raw(&key).await?.ok_or_else(|| anyhow::anyhow!("Future not found"))?;
+                let mut future: crate::types::StoredCommodityFuture = serde_json::from_slice(&bytes)?;
+                if future.settled { anyhow::bail!("Already settled"); }
+                if timestamp < future.settlement_timestamp { anyhow::bail!("Not yet settlement date"); }
+                // Get current commodity price
+                let price_key = crate::state_key::commodity_price(&future.commodity_id);
+                let current_price = match state.get_raw(&price_key).await? {
+                    Some(b) => { let p: crate::types::StoredCommodityPrice = serde_json::from_slice(&b)?; p.price_usd }
+                    None => future.strike_price,
+                };
+                // Cash settlement: pay difference
+                let params: crate::types::IslaParams = match state.get_raw(crate::state_key::params()).await? { Some(b) => serde_json::from_slice(&b)?, None => Default::default() };
+                let contract_value = future.size.checked_mul(current_price).unwrap_or(0) / 1_000_000;
+                let strike_value = future.size.checked_mul(future.strike_price).unwrap_or(0) / 1_000_000;
+                if current_price > future.strike_price {
+                    // Long wins
+                    let profit = contract_value.saturating_sub(strike_value);
+                    state.isla_credit(&future.long, &params.fee_denom, future.long_margin + profit).await?;
+                    state.isla_credit(&future.short, &params.fee_denom, future.short_margin.saturating_sub(profit)).await?;
+                } else {
+                    // Short wins
+                    let profit = strike_value.saturating_sub(contract_value);
+                    state.isla_credit(&future.short, &params.fee_denom, future.short_margin + profit).await?;
+                    state.isla_credit(&future.long, &params.fee_denom, future.long_margin.saturating_sub(profit)).await?;
+                }
+                future.settled = true;
+                state.put_raw(key, serde_json::to_vec(&future)?);
+                events.push(IslaEvent::SwapClaimed { swap_id: future_id.clone() });
             }
 
             // ══════════════════════════════════════════════

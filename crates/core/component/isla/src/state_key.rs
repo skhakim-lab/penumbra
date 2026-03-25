@@ -196,6 +196,28 @@ pub fn pqc_key(address: &str) -> String {
     format!("isla/pqc/{}", address)
 }
 
+// ── Commodities ──
+
+/// Commodity: isla/commodity/{id}
+pub fn commodity(id: &str) -> String {
+    format!("isla/commodity/{}", id)
+}
+
+/// Commodity future: isla/future/{id}
+pub fn commodity_future(id: &str) -> String {
+    format!("isla/future/{}", id)
+}
+
+/// Commodity price: isla/commodity_price/{commodity_id}
+pub fn commodity_price(commodity_id: &str) -> String {
+    format!("isla/commodity_price/{}", commodity_id)
+}
+
+/// Commodity index: isla/commodity_index/{id}
+pub fn commodity_index(id: &str) -> String {
+    format!("isla/commodity_index/{}", id)
+}
+
 // ── Escrow ──
 
 /// Escrow: isla/escrow/{id}

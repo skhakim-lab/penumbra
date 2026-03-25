@@ -1197,6 +1197,109 @@ pub fn has_permission(role: &str, permission: &str) -> bool {
     role_permissions(role).contains(&permission)
 }
 
+// ═══════════════════════════════════════════════════════════
+// Commodity Tokenization
+// ═══════════════════════════════════════════════════════════
+
+/// Commodity asset class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommodityClass {
+    PreciousMetal,  // Gold, Silver, Platinum
+    Energy,         // Oil, Natural Gas, Uranium
+    Agriculture,    // Wheat, Corn, Soybeans, Coffee
+    Industrial,     // Copper, Aluminum, Lithium
+    CarbonCredit,   // Verified carbon offsets
+    RareEarth,      // Neodymium, Cobalt
+}
+
+/// Tokenized commodity stored on-chain.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredCommodity {
+    pub id: String,
+    pub name: String,
+    pub commodity_class: CommodityClass,
+    /// Token denomination representing this commodity.
+    pub token_denom: String,
+    /// Unit of measurement (troy_oz, barrel, metric_ton, mwh, tco2e).
+    pub unit: String,
+    /// Total tokenized supply (in micro-units).
+    pub total_supply: u128,
+    /// Current spot price (in micro-USD per unit).
+    pub spot_price_usd: u128,
+    /// Price oracle source.
+    pub price_oracle: String,
+    /// Last price update block height.
+    pub last_price_update_height: u64,
+    /// Custodian (entity holding the physical commodity).
+    pub custodian: String,
+    /// Vault/warehouse location.
+    pub storage_location: String,
+    /// Whether physical delivery is available.
+    pub deliverable: bool,
+    /// Minimum delivery quantity.
+    pub min_delivery_qty: u128,
+    /// Status.
+    pub status: String,
+}
+
+/// Commodity futures contract.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredCommodityFuture {
+    pub id: String,
+    pub commodity_id: String,
+    /// Long position holder.
+    pub long: String,
+    /// Short position holder.
+    pub short: String,
+    /// Contract size (units of commodity).
+    pub size: u128,
+    /// Agreed price per unit (micro-USD).
+    pub strike_price: u128,
+    /// Settlement date (unix timestamp).
+    pub settlement_timestamp: i64,
+    /// Margin deposited by long.
+    pub long_margin: u128,
+    /// Margin deposited by short.
+    pub short_margin: u128,
+    /// Whether settled.
+    pub settled: bool,
+    /// Settlement type.
+    pub settlement_type: FutureSettlementType,
+    pub created_at_height: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FutureSettlementType {
+    /// Cash settlement (pay difference).
+    Cash,
+    /// Physical delivery of commodity.
+    Physical,
+}
+
+/// Commodity price feed entry.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredCommodityPrice {
+    pub commodity_id: String,
+    pub price_usd: u128,
+    pub source: String,
+    pub timestamp: i64,
+    pub height: u64,
+}
+
+/// Commodity index (basket of commodities).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredCommodityIndex {
+    pub id: String,
+    pub name: String,
+    /// Components: commodity_id → weight (basis points, sum = 10000).
+    pub components: Vec<(String, u32)>,
+    /// Current index value (micro-USD).
+    pub value: u128,
+    pub last_rebalance_height: u64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
