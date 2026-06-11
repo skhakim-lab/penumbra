@@ -44,6 +44,20 @@ impl ActionHandler for validator::Definition {
             anyhow::bail!("validators must be disabled when their lifetime is over")
         }
 
+        // Reject the identity point as a validator identity key.
+        // When the verification key is the identity point (all zeros), anyone
+        // can forge signatures, enabling universal forgery of validator definitions.
+        ensure!(
+            self.validator.identity_key.to_bytes().iter().any(|&b| b != 0),
+            "validator identity key must not be the identity point (all-zero bytes)"
+        );
+
+        // Also reject the identity point as a governance key, for the same reason.
+        ensure!(
+            self.validator.governance_key.0.to_bytes().iter().any(|&b| b != 0),
+            "validator governance key must not be the identity point (all-zero bytes)"
+        );
+
         // Then, we check the signature:
         let definition_bytes = self.validator.encode_to_vec();
         VerificationKey::try_from(self.validator.identity_key.0)

@@ -59,7 +59,17 @@ pub trait StateWriteExt: StateWrite {
             .await
             .expect("no deserialization errors")
             .unwrap_or_else(|| Amount::from(0u64));
-        self.put(key, current + value.amount);
+        match u128::from(current).checked_add(u128::from(value.amount)) {
+            Some(new_total) => self.put(key, Amount::from(new_total)),
+            None => {
+                tracing::error!(
+                    asset_id = %value.asset_id,
+                    current = %current,
+                    deposit = %value.amount,
+                    "u128 overflow in community pool deposit, skipping to avoid state corruption"
+                );
+            }
+        }
     }
 
     async fn community_pool_withdraw(&mut self, value: Value) -> Result<()> {

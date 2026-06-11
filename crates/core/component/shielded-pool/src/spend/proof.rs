@@ -324,7 +324,7 @@ impl SpendProof {
             rk,
         }: SpendProofPublic,
     ) -> Result<(), VerificationError> {
-        let proof = Proof::deserialize_compressed_unchecked(&self.0[..])
+        let proof = Proof::deserialize_compressed(&self.0[..])
             .map_err(VerificationError::ProofDeserialize)?;
         let element_rk = decaf377::Encoding(rk.to_bytes())
             .vartime_decompress()

@@ -39,6 +39,13 @@ impl ActionHandler for ActionDutchAuctionWithdraw {
             bail!("no auction found for id {auction_id}")
         };
 
+        // Check that the auction has ended (sequence > 0) before allowing withdrawal.
+        ensure!(
+            auction_state.state.sequence > 0,
+            "the auction must have ended before withdrawal (current sequence: {})",
+            auction_state.state.sequence
+        );
+
         // Check that sequence number is incremented by one.
         ensure!(
             self.seq == auction_state.state.sequence.saturating_add(1),

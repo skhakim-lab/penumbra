@@ -17,6 +17,11 @@ pub const MAX_RESERVE_AMOUNT: u128 = (1 << 80) - 1;
 /// A trading function's fee (spread) must be at most 50% (5000 bps)
 pub const MAX_FEE_BPS: u32 = 5000;
 
+/// Minimum reserve amount for at least one side of a position.
+/// Positions where both reserves are below this threshold are rejected
+/// to prevent dust position spam that can cause unbounded routing iterations.
+pub const MIN_RESERVE_AMOUNT: u128 = 1000;
+
 /// Encapsulates the immutable parts of the position (phi/nonce), along
 /// with the mutable parts (state/reserves).
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -170,6 +175,12 @@ impl Position {
         } else if self.reserves.r1.value() == 0 && self.reserves.r2.value() == 0 {
             Err(anyhow::anyhow!(
                 "initial reserves must provision some amount of either asset",
+            ))
+        } else if self.reserves.r1.value() < MIN_RESERVE_AMOUNT
+            && self.reserves.r2.value() < MIN_RESERVE_AMOUNT
+        {
+            Err(anyhow::anyhow!(
+                "at least one reserve must be >= {MIN_RESERVE_AMOUNT} to prevent dust positions",
             ))
         } else if self.phi.component.p == 0u64.into() || self.phi.component.q == 0u64.into() {
             Err(anyhow::anyhow!(

@@ -23,6 +23,11 @@ use crate::{
     DirectedTradingPair, SwapExecution, TradingPair,
 };
 
+/// The maximum number of iterations allowed in a single fill_route call.
+/// This prevents unbounded looping caused by dust positions that are
+/// repeatedly exhausted and replaced without making meaningful progress.
+const MAX_FILL_ITERATIONS: usize = 1024;
+
 /// An error that occurs during routing execution.
 #[derive(Debug, thiserror::Error)]
 pub enum FillError {
@@ -43,6 +48,9 @@ pub enum FillError {
     /// Insufficient liquidity in a pair.
     #[error("insufficient liquidity in pair {0:?}")]
     InsufficientLiquidity(DirectedTradingPair),
+    /// Too many iterations in a single fill_route call.
+    #[error("fill route exceeded maximum iteration limit ({MAX_FILL_ITERATIONS})")]
+    MaxIterationsExceeded,
 }
 
 #[async_trait]
@@ -132,7 +140,19 @@ async fn fill_route_inner<S: StateWrite + Sized>(
         true
     };
 
+    let mut iteration_count: usize = 0;
+
     'filling: loop {
+        // Guard against unbounded iteration from dust positions.
+        iteration_count += 1;
+        if iteration_count > MAX_FILL_ITERATIONS {
+            tracing::warn!(
+                iterations = iteration_count,
+                "fill_route exceeded maximum iteration limit"
+            );
+            return Err(FillError::MaxIterationsExceeded);
+        }
+
         // INVARIANT: we must ensure that in each iteration of the loop, either:
         //
         // * we completely exhaust the input amount, or

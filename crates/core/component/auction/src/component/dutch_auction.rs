@@ -229,7 +229,23 @@ pub(crate) trait DutchAuctionManager: StateWrite {
         } else {
             // Otherwise, we compute the next trigger height and generate a liquidity
             // position for the new auction round.
-            let next_trigger = auction_trigger.compute_next_trigger_height(trigger_height);
+            let next_trigger = match auction_trigger.compute_next_trigger_height(trigger_height) {
+                Some(h) => h,
+                None => {
+                    // Cannot compute next trigger (e.g. step_count is zero or arithmetic
+                    // overflow). Close the auction rather than leaving it in a broken state.
+                    tracing::error!(
+                        ?auction_id,
+                        trigger_height,
+                        "failed to compute next trigger height, closing auction"
+                    );
+                    new_dutch_auction.state.sequence = 1;
+                    let auction_state = new_dutch_auction.state.clone();
+                    self.write_dutch_auction_state(new_dutch_auction);
+                    self.record_proto(event::dutch_auction_expired(auction_id, auction_state));
+                    return Ok(());
+                }
+            };
 
             // We compute the price parameters for the LP:
             let price = compute_pq_at_step(&new_dutch_auction.description, step_index);

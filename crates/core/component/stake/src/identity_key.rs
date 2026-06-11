@@ -75,6 +75,13 @@ impl From<IdentityKey> for pb::IdentityKey {
 impl TryFrom<pb::IdentityKey> for IdentityKey {
     type Error = anyhow::Error;
     fn try_from(ik: pb::IdentityKey) -> Result<Self, Self::Error> {
+        // Reject the identity point (all-zero encoding) as a verification key.
+        // When A=0, anyone can forge signatures: pick any s, set R=sB, and
+        // verification (sB - cA - R == 0) passes trivially because cA=0.
+        anyhow::ensure!(
+            ik.ik.iter().any(|&b| b != 0),
+            "identity key must not be the identity point (all-zero bytes)"
+        );
         Ok(Self(ik.ik.as_slice().try_into()?))
     }
 }

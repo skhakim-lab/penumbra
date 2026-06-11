@@ -1,4 +1,4 @@
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context as _, Result};
 use async_trait::async_trait;
 use cnidarium::StateWrite;
 use penumbra_sdk_asset::Value;
@@ -17,12 +17,12 @@ pub trait FeePay: StateWrite {
         let current_gas_prices = if fee.asset_id() == *penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID {
             self.get_gas_prices()
                 .await
-                .expect("gas prices must be present in state")
+                .context("gas prices must be present in state")?
         } else {
             let alt_gas_prices = self
                 .get_alt_gas_prices()
                 .await
-                .expect("alt gas prices must be present in state");
+                .context("alt gas prices must be present in state")?;
             // This does a linear scan, but we think that's OK because we're expecting
             // a small number of alt gas prices before switching to the DEX directly.
             alt_gas_prices

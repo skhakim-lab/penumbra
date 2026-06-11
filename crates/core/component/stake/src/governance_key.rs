@@ -62,6 +62,13 @@ impl From<GovernanceKey> for pb::GovernanceKey {
 impl TryFrom<pb::GovernanceKey> for GovernanceKey {
     type Error = anyhow::Error;
     fn try_from(gk: pb::GovernanceKey) -> Result<Self, Self::Error> {
+        // Reject the identity point (all-zero encoding) as a verification key.
+        // When A=0, anyone can forge signatures: pick any s, set R=sB, and
+        // verification (sB - cA - R == 0) passes trivially because cA=0.
+        anyhow::ensure!(
+            gk.gk.iter().any(|&b| b != 0),
+            "governance key must not be the identity point (all-zero bytes)"
+        );
         Ok(Self(gk.gk.as_slice().try_into()?))
     }
 }

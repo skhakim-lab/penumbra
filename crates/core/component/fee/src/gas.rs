@@ -67,10 +67,10 @@ impl Add for Gas {
 
     fn add(self, rhs: Self) -> Self::Output {
         Self {
-            block_space: self.block_space + rhs.block_space,
-            compact_block_space: self.compact_block_space + rhs.compact_block_space,
-            verification: self.verification + rhs.verification,
-            execution: self.execution + rhs.execution,
+            block_space: self.block_space.saturating_add(rhs.block_space),
+            compact_block_space: self.compact_block_space.saturating_add(rhs.compact_block_space),
+            verification: self.verification.saturating_add(rhs.verification),
+            execution: self.execution.saturating_add(rhs.execution),
         }
     }
 }
@@ -121,12 +121,13 @@ impl GasPrices {
 
     /// Use these gas prices to calculate the fee for a given gas vector.
     pub fn fee(&self, gas: &Gas) -> Fee {
-        let amount = Amount::from(
-            (self.block_space_price * gas.block_space) / 1_000
-                + (self.compact_block_space_price * gas.compact_block_space) / 1_000
-                + (self.verification_price * gas.verification) / 1_000
-                + (self.execution_price * gas.execution) / 1_000,
-        );
+        // Use u128 intermediates to prevent overflow when multiplying two u64 values.
+        let total = (self.block_space_price as u128 * gas.block_space as u128) / 1_000
+            + (self.compact_block_space_price as u128 * gas.compact_block_space as u128) / 1_000
+            + (self.verification_price as u128 * gas.verification as u128) / 1_000
+            + (self.execution_price as u128 * gas.execution as u128) / 1_000;
+
+        let amount = Amount::from(total as u64);
 
         Fee(Value {
             asset_id: self.asset_id,

@@ -82,7 +82,9 @@ impl DutchAuctionDescription {
         state.update(&self.nonce);
         state.update(&self.input.asset_id.to_bytes());
         state.update(&self.input.amount.to_le_bytes());
+        state.update(&self.output_id.to_bytes());
         state.update(&self.max_output.to_le_bytes());
+        state.update(&self.min_output.to_le_bytes());
         state.update(&self.start_height.to_le_bytes());
         state.update(&self.end_height.to_le_bytes());
         state.update(&self.step_count.to_le_bytes());

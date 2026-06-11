@@ -18,6 +18,13 @@ impl ActionHandler for ValidatorVote {
     async fn check_stateless(&self, _context: ()) -> Result<()> {
         let ValidatorVote { body, auth_sig } = self;
 
+        // Reject the identity point as a governance key. When the verification
+        // key is the identity point (all zeros), anyone can forge signatures.
+        anyhow::ensure!(
+            body.governance_key.0.to_bytes().iter().any(|&b| b != 0),
+            "governance key must not be the identity point (all-zero bytes)"
+        );
+
         // Check the signature using the GOVERNANCE KEY:
         let body_bytes = body.encode_to_vec();
         body.governance_key

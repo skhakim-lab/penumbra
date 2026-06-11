@@ -45,7 +45,9 @@ impl Component for Auction {
         end_block: &abci::request::EndBlock,
     ) {
         let state: &mut S = Arc::get_mut(state).expect("state should be unique");
-        let _ = state.process_triggers(end_block.height as u64).await;
+        if let Err(e) = state.process_triggers(end_block.height as u64).await {
+            tracing::error!(?e, height = end_block.height, "failed to process auction triggers");
+        }
     }
 
     #[instrument(name = "auction", skip(_state))]

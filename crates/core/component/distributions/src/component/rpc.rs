@@ -35,7 +35,7 @@ impl DistributionsService for Server {
             .map_err(|e| tonic::Status::internal(format!("failed to get current epoch: {}", e)))?;
         let epoch_length = current_block_height
             .checked_sub(current_epoch.start_height)
-            .unwrap_or_else(|| panic!("epoch start height is greater than current block height (epoch_start={}, current_height={}", current_epoch.start_height, current_block_height));
+            .ok_or_else(|| tonic::Status::internal(format!("epoch start height is greater than current block height (epoch_start={}, current_height={})", current_epoch.start_height, current_block_height)))?;
 
         let lqt_block_reward_rate = state
             .get_distributions_params()
@@ -47,7 +47,7 @@ impl DistributionsService for Server {
 
         let current_lqt_pool_size = lqt_block_reward_rate
             .checked_mul(epoch_length as u64)
-            .expect("infallible unless issuance is pathological");
+            .ok_or_else(|| tonic::Status::internal(format!("overflow computing LQT pool size: {} * {}", lqt_block_reward_rate, epoch_length)))?;
 
         Ok(tonic::Response::new(pb::CurrentLqtPoolSizeResponse {
             epoch_index: current_epoch.index,

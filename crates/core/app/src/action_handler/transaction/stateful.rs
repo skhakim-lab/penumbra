@@ -1,4 +1,4 @@
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context as _, Result};
 use cnidarium::StateRead;
 use penumbra_sdk_sct::component::clock::EpochRead;
 use penumbra_sdk_sct::component::tree::VerificationExt;
@@ -68,16 +68,16 @@ pub async fn fmd_parameters_valid<S: StateRead>(state: S, transaction: &Transact
     let meta_params = state
         .get_shielded_pool_params()
         .await
-        .expect("chain params request must succeed")
+        .context("chain params request must succeed")?
         .fmd_meta_params;
     let previous_fmd_parameters = state
         .get_previous_fmd_parameters()
         .await
-        .expect("chain params request must succeed");
+        .context("previous fmd parameters request must succeed")?;
     let current_fmd_parameters = state
         .get_current_fmd_parameters()
         .await
-        .expect("chain params request must succeed");
+        .context("current fmd parameters request must succeed")?;
     let height = state.get_block_height().await?;
     fmd_precision_within_grace_period(
         transaction,

@@ -1,0 +1,437 @@
+syntax = "proto3";
+package penumbra.core.component.isla.v1;
+
+// ═══════════════════════════════════════════════════════════════
+// ISLA Financial Cloud — Protocol Buffer Definitions
+//
+// These types define the wire format for all ISLA operations
+// on the Penumbra-based ISLA blockchain.
+// ═══════════════════════════════════════════════════════════════
+
+// ── Core Types ──
+
+// A u128 amount encoded as a string (JSON-compatible).
+message Amount {
+  string value = 1;
+}
+
+// KYC verification level.
+enum KycLevel {
+  KYC_LEVEL_NONE = 0;
+  KYC_LEVEL_BASIC = 1;
+  KYC_LEVEL_ENHANCED = 2;
+  KYC_LEVEL_FULL = 3;
+  KYC_LEVEL_INSTITUTIONAL = 4;
+}
+
+// ── Account Types ──
+
+message Balance {
+  string address = 1;
+  string denom = 2;
+  Amount amount = 3;
+}
+
+message AccountInfo {
+  string address = 1;
+  KycLevel kyc_level = 2;
+  uint64 nonce = 3;
+  bool frozen = 4;
+  repeated Balance balances = 5;
+}
+
+// ── Token Types ──
+
+message TokenClass {
+  string id = 1;
+  string name = 2;
+  string symbol = 3;
+  uint32 decimals = 4;
+  Amount total_supply = 5;
+  Amount max_supply = 6;
+  string issuer = 7;
+  bool mintable = 8;
+  bool burnable = 9;
+  bool pausable = 10;
+  bool paused = 11;
+}
+
+// ── Exchange Types ──
+
+message Market {
+  string id = 1;
+  string base_denom = 2;
+  string quote_denom = 3;
+  Amount min_order_size = 4;
+  Amount tick_size = 5;
+  Amount lot_size = 6;
+  uint32 maker_fee_bps = 7;
+  uint32 taker_fee_bps = 8;
+  bool active = 9;
+  uint64 total_trades = 10;
+  Amount total_volume = 11;
+}
+
+message Order {
+  uint64 id = 1;
+  string market_id = 2;
+  string owner = 3;
+  string side = 4; // "buy" or "sell"
+  Amount price = 5;
+  Amount quantity = 6;
+  Amount filled_quantity = 7;
+  string status = 8; // "open", "partially_filled", "filled", "cancelled"
+  uint64 created_at_height = 9;
+}
+
+message Trade {
+  uint64 id = 1;
+  string market_id = 2;
+  uint64 maker_order_id = 3;
+  uint64 taker_order_id = 4;
+  string maker = 5;
+  string taker = 6;
+  Amount price = 7;
+  Amount quantity = 8;
+  string taker_side = 9;
+  uint64 height = 10;
+}
+
+// ── ITO/ICO Types ──
+
+message Offering {
+  string id = 1;
+  string token_id = 2;
+  Amount price_per_token = 3;
+  string payment_denom = 4;
+  Amount hard_cap = 5;
+  Amount soft_cap = 6;
+  Amount tokens_sold = 7;
+  Amount payment_collected = 8;
+  int64 start_time = 9;
+  int64 end_time = 10;
+  string status = 11;
+  uint64 vesting_cliff_secs = 12;
+  uint64 vesting_duration_secs = 13;
+  uint32 tge_unlock_pct = 14;
+}
+
+// ── RWA Tokenization Types ──
+
+message RwaAsset {
+  string id = 1;
+  string name = 2;
+  string asset_class = 3;
+  string token_denom = 4;
+  Amount total_supply = 5;
+  Amount issued_supply = 6;
+  Amount face_value_usd_cents = 7;
+  Amount nav_per_token = 8;
+  string status = 9;
+}
+
+// ── vAMM Types ──
+
+message LaunchPool {
+  string id = 1;
+  string token_denom = 2;
+  string payment_denom = 3;
+  Amount total_tokens = 4;
+  Amount tokens_sold = 5;
+  Amount payment_collected = 6;
+  Amount floor_price = 7;
+  Amount ceiling_price = 8;
+  string curve_type = 9; // "linear", "sigmoid", "exponential", "constant_product"
+  int64 start_time = 10;
+  int64 end_time = 11;
+  string status = 12;
+}
+
+// ── Stablecoin Types ──
+
+message StablecoinState {
+  Amount total_supply = 1;
+  uint32 collateral_ratio_pct = 2;
+  Amount pending_yield = 3;
+  Amount total_yield_distributed = 4;
+  bool mint_paused = 5;
+}
+
+// ── MPC Wallet Types ──
+
+message CorporateWallet {
+  string address = 1;
+  string name = 2;
+  string organization = 3;
+  uint32 threshold = 4;
+  uint32 total_signers = 5;
+  repeated WalletSigner signers = 6;
+  bool active = 7;
+}
+
+message WalletSigner {
+  string address = 1;
+  string role = 2; // "manager", "treasurer", "board", "auditor", "guardian"
+  Amount solo_limit = 3;
+  bool active = 4;
+}
+
+// ── Transaction Types ──
+
+message IslaTransaction {
+  string sender = 1;
+  repeated IslaAction actions = 2;
+  uint64 nonce = 3;
+  string chain_id = 4;
+  string memo = 5;
+}
+
+message IslaAction {
+  oneof action {
+    SendAction send = 1;
+    CreateTokenAction create_token = 2;
+    MintTokenAction mint_token = 3;
+    SetKycAction set_kyc = 4;
+    FreezeAccountAction freeze_account = 5;
+    UnfreezeAccountAction unfreeze_account = 6;
+    CreateMarketAction create_market = 7;
+    PlaceOrderAction place_order = 8;
+    CancelOrderAction cancel_order = 9;
+    CreateOfferingAction create_offering = 10;
+    ParticipateAction participate = 11;
+    FinalizeOfferingAction finalize_offering = 12;
+    RegisterAssetAction register_asset = 13;
+    IssueRwaTokensAction issue_rwa_tokens = 14;
+    CreateLaunchPoolAction create_launch_pool = 15;
+    BuyFromPoolAction buy_from_pool = 16;
+    UpdateNavAction update_nav = 17;
+    RedeemRwaAction redeem_rwa = 18;
+    TransferRwaAction transfer_rwa = 19;
+    DistributeYieldAction distribute_yield = 20;
+  }
+}
+
+// ── Action Messages ──
+
+message SendAction {
+  string from = 1;
+  string to = 2;
+  string denom = 3;
+  Amount amount = 4;
+}
+
+message CreateTokenAction {
+  string id = 1;
+  string name = 2;
+  string symbol = 3;
+  uint32 decimals = 4;
+  Amount initial_supply = 5;
+  Amount max_supply = 6;
+  string issuer = 7;
+}
+
+message MintTokenAction {
+  string token_id = 1;
+  string to = 2;
+  Amount amount = 3;
+  string caller = 4;
+}
+
+message SetKycAction {
+  string address = 1;
+  KycLevel level = 2;
+}
+
+message FreezeAccountAction {
+  string address = 1;
+}
+
+message UnfreezeAccountAction {
+  string address = 1;
+}
+
+message CreateMarketAction {
+  string market_id = 1;
+  string base_denom = 2;
+  string quote_denom = 3;
+  Amount min_order_size = 4;
+  Amount tick_size = 5;
+  Amount lot_size = 6;
+  uint32 maker_fee_bps = 7;
+  uint32 taker_fee_bps = 8;
+}
+
+message PlaceOrderAction {
+  string market_id = 1;
+  string side = 2;
+  Amount price = 3;
+  Amount quantity = 4;
+}
+
+message CancelOrderAction {
+  string market_id = 1;
+  uint64 order_id = 2;
+}
+
+message CreateOfferingAction {
+  string offering_id = 1;
+  string token_id = 2;
+  Amount price_per_token = 3;
+  string payment_denom = 4;
+  Amount hard_cap = 5;
+  Amount soft_cap = 6;
+  int64 start_time = 7;
+  int64 end_time = 8;
+  uint64 vesting_cliff_secs = 9;
+  uint64 vesting_duration_secs = 10;
+  uint32 tge_unlock_pct = 11;
+}
+
+message ParticipateAction {
+  string offering_id = 1;
+  Amount payment_amount = 2;
+}
+
+message FinalizeOfferingAction {
+  string offering_id = 1;
+}
+
+message RegisterAssetAction {
+  string asset_id = 1;
+  string name = 2;
+  string asset_class = 3;
+  string token_denom = 4;
+  Amount total_supply = 5;
+  Amount face_value_usd_cents = 6;
+  Amount nav_per_token = 7;
+}
+
+message IssueRwaTokensAction {
+  string asset_id = 1;
+  string investor = 2;
+  Amount amount = 3;
+}
+
+message TransferRwaAction {
+  string asset_id = 1;
+  string to = 2;
+  Amount amount = 3;
+}
+
+message DistributeYieldAction {
+  string asset_id = 1;
+}
+
+message RedeemRwaAction {
+  string asset_id = 1;
+  Amount amount = 2;
+}
+
+message UpdateNavAction {
+  string asset_id = 1;
+  Amount nav = 2;
+}
+
+message CreateLaunchPoolAction {
+  string pool_id = 1;
+  string token_denom = 2;
+  string payment_denom = 3;
+  Amount total_tokens = 4;
+  Amount floor_price = 5;
+  Amount ceiling_price = 6;
+  string curve_type = 7;
+  int64 start_time = 8;
+  int64 end_time = 9;
+}
+
+message BuyFromPoolAction {
+  string pool_id = 1;
+  Amount payment_amount = 2;
+}
+
+// ── Query Types ──
+
+message QueryBalanceRequest {
+  string address = 1;
+  string denom = 2;
+}
+
+message QueryBalanceResponse {
+  Amount amount = 1;
+}
+
+message QueryTokenRequest {
+  string token_id = 1;
+}
+
+message QueryTokenResponse {
+  TokenClass token = 1;
+}
+
+message QueryMarketRequest {
+  string market_id = 1;
+}
+
+message QueryMarketResponse {
+  Market market = 1;
+}
+
+// ── Genesis ──
+
+message GenesisContent {
+  ChainParams params = 1;
+  repeated TokenClass token_classes = 2;
+  repeated GenesisAllocation allocations = 3;
+  repeated Market markets = 4;
+}
+
+message ChainParams {
+  string fee_denom = 1;
+  Amount min_gas_price = 2;
+  Amount risk_whale_threshold = 3;
+  uint32 risk_max_tx_per_hour = 4;
+}
+
+message GenesisAllocation {
+  string address = 1;
+  repeated Balance balances = 2;
+  KycLevel kyc_level = 3;
+}
+
+// ── Events ──
+
+message EventTransfer {
+  string from = 1;
+  string to = 2;
+  string denom = 3;
+  Amount amount = 4;
+}
+
+message EventTokenCreated {
+  string id = 1;
+  string symbol = 2;
+  string issuer = 3;
+  Amount initial_supply = 4;
+}
+
+message EventTrade {
+  string market_id = 1;
+  string maker = 2;
+  string taker = 3;
+  Amount price = 4;
+  Amount quantity = 5;
+  string taker_side = 6;
+}
+
+message EventOfferingParticipation {
+  string offering_id = 1;
+  string participant = 2;
+  Amount tokens = 3;
+  Amount payment = 4;
+}
+
+message EventRwaIssued {
+  string asset_id = 1;
+  string investor = 2;
+  Amount amount = 3;
+}

@@ -40,6 +40,20 @@ pub mod crypto_self_test;
 pub mod state_key;
 pub mod types;
 
+// Revolutionary ISLA subsystems
+pub mod dag_consensus;
+pub mod parallel_execution;
+pub mod consensus_innovations;
+pub mod high_performance;
+pub mod integrated_pipeline;
+pub mod islamic_exchange;
+pub mod ibc_bridge;
+pub mod shielded_integration;
+pub mod production_pipeline;
+pub mod advanced_infrastructure;
+pub mod network_economics;
+pub mod enterprise_hardening;
+
 #[cfg(feature = "component")]
 pub use component::{IslaComponent, StateReadExt, StateWriteExt};
 #[cfg(feature = "component")]

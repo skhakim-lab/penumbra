@@ -329,6 +329,11 @@ impl BareTradingFunction {
                 .round_down()
                 .try_into()
                 .expect("lambda_2 fits in an Amount");
+            // If output rounds to zero but input is nonzero, reject the fill
+            // to prevent value loss for the swapper.
+            if lambda_2 == Amount::zero() && delta_1 != Amount::zero() {
+                return Ok((delta_1, reserves.clone(), Amount::zero()));
+            }
             let new_reserves = Reserves {
                 r1: reserves.r1 + delta_1,
                 r2: reserves.r2 - lambda_2,

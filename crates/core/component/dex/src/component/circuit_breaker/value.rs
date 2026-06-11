@@ -65,7 +65,7 @@ pub(crate) trait ValueCircuitBreaker: StateWrite {
             .checked_sub(&value.amount)
             .ok_or_else(|| anyhow!("underflowed balance while debiting value circuit breaker (prev balance={prev_balance:?}, debit={value:?}"))?;
 
-        tracing::debug!(?prev_balance, ?new_balance, "crediting the dex VCB");
+        tracing::debug!(?prev_balance, ?new_balance, "debiting the dex VCB");
         self.put(state_key::value_balance(&value.asset_id), new_balance);
 
         self.record_proto(

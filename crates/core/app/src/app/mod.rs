@@ -407,6 +407,14 @@ impl App {
     /// ISLA extension: if the raw bytes start with the ISLA magic prefix,
     /// route to the ISLA transaction handler instead of the Penumbra pipeline.
     pub async fn deliver_tx_bytes(&mut self, tx_bytes: &[u8]) -> Result<Vec<abci::Event>> {
+        // Enforce transaction size limit before any decoding or processing.
+        anyhow::ensure!(
+            tx_bytes.len() <= MAX_TRANSACTION_SIZE_BYTES,
+            "transaction too large: {} bytes (limit: {} bytes)",
+            tx_bytes.len(),
+            MAX_TRANSACTION_SIZE_BYTES,
+        );
+
         // Check if this is an ISLA transaction
         if penumbra_sdk_isla::is_isla_tx(tx_bytes) {
             return self.deliver_isla_tx(tx_bytes).await
@@ -484,6 +492,40 @@ impl App {
         &mut self,
         tx: Arc<Transaction>,
     ) -> Result<Vec<abci::Event>> {
+        // Early fee-sufficiency gate: verify the claimed fee meets the minimum
+        // base fee BEFORE launching expensive proof verification and historical
+        // checks. This prevents free DoS via proof-heavy transactions that would
+        // fail fee payment anyway during execution.
+        {
+            use penumbra_sdk_transaction::gas::GasCost as _;
+            let gas_used = tx.gas_cost();
+            let fee = tx.transaction_body.transaction_parameters.fee;
+            let current_gas_prices =
+                if fee.asset_id() == *penumbra_sdk_asset::STAKING_TOKEN_ASSET_ID {
+                    self.state.get_gas_prices().await
+                        .context("gas prices must be present in state")?
+                } else {
+                    let alt_gas_prices = self.state.get_alt_gas_prices().await
+                        .context("alt gas prices must be present in state")?;
+                    alt_gas_prices
+                        .into_iter()
+                        .find(|prices| prices.asset_id == fee.asset_id())
+                        .ok_or_else(|| {
+                            anyhow::anyhow!(
+                                "fee token {} not recognized by the chain",
+                                fee.asset_id()
+                            )
+                        })?
+                };
+            let base_fee = current_gas_prices.fee(&gas_used);
+            anyhow::ensure!(
+                fee.amount() >= base_fee.amount(),
+                "transaction fee too low to cover base fee (supplied: {}, required: {})",
+                fee.amount(),
+                base_fee.amount(),
+            );
+        }
+
         // Both stateful and stateless checks take the transaction as
         // verification context.  The separate clone of the Arc<Transaction>
         // means it can be passed through the whole tree of checks.
